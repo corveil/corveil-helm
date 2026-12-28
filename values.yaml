@@ -182,6 +182,16 @@ postgresql:
     # bundled database beyond an evaluation. Use URL-safe characters (it goes into a DSN).
     password: "citadel"
   primary:
+    # -- Without this, the Bitnami chart applies its "nano" preset (150m CPU, 192Mi memory) and
+    # PostgreSQL is OOM-killed when someone opens the dashboard. Raise it for more data or
+    # users. To use a Bitnami `resourcesPreset` instead, also set `resources: null`.
+    resources:
+      requests:
+        cpu: 250m
+        memory: 512Mi
+      limits:
+        cpu: "1"
+        memory: 1Gi
     persistence:
       size: 8Gi
     initdb:

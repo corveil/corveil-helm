@@ -8,7 +8,7 @@ It runs the whole product on your own Kubernetes cluster: the **api** (`corveil 
 **workers** (`corveil workers`), and the scheduled **system jobs** as CronJobs. It works as a
 standalone install and as a Big Bang package.
 
-Chart `2.0.0` deploys Corveil **v0.5.20**.
+Chart `2.1.0` deploys Corveil **v0.5.20**.
 
 ## Quick start (evaluation)
 
@@ -97,6 +97,7 @@ addons:
 | `corveil.uiBaseUrl` | Public UI origin | `""` |
 | `existingSecret` | Bring your own Secret of env vars | `""` |
 | `postgresql.enabled` | Bundled evaluation PostgreSQL | `true` |
+| `postgresql.primary.resources` | CPU and memory of the bundled PostgreSQL | requests `250m` / `512Mi`, limits `1` / `1Gi` |
 | `externalDatabase.url` / `systemUrl` / `privilegedUrl` | The three role DSNs | `""` |
 | `api.replicaCount` | api replicas | `1` |
 | `workers.enabled` | Deploy the workers | `true` |

@@ -191,6 +191,17 @@ initContainers:
 {{- end }}
 
 {{/*
+A CPU or memory quantity as a comparable number (cores, or bytes). Empty for a missing value or a
+notation it doesn't know; callers then skip the comparison and leave it to Kubernetes.
+*/}}
+{{- define "corveil.quantity" -}}
+{{- $units := dict "" 1 "m" 0.001 "k" 1e3 "M" 1e6 "G" 1e9 "Ki" 1024 "Mi" 1048576 "Gi" 1073741824 -}}
+{{- if regexMatch "^[0-9]+([.][0-9]+)?(m|k|M|G|Ki|Mi|Gi)?$" . -}}
+{{- mulf (regexFind "^[0-9.]+" . | float64) (get $units (regexFind "[a-zA-Z]*$" .) | float64) -}}
+{{- end -}}
+{{- end }}
+
+{{/*
 Validation and migration guards, included from an always-rendered template so a bad or
 stale values file fails at template time with an actionable message instead of producing a
 pod that crash-loops (or silently ignores a setting). See CHANGELOG.md.
@@ -230,6 +241,30 @@ pod that crash-loops (or silently ignores a setting). See CHANGELOG.md.
 {{- end }}
 {{- if and .Values.corveil.guardrails (hasKey .Values.corveil.guardrails "openaiModeration") }}
 {{- fail "chart 2.0.0: `corveil.guardrails.openaiModeration` was removed; Corveil v0.5 does not read GUARDRAIL_OPENAI_MODERATION. Configure guardrails per org in the UI." }}
+{{- end }}
+{{- /* chart 2.1.0: the chart sets postgresql.primary.resources */}}
+{{- if .Values.postgresql.enabled }}
+{{- $preset := toString .Values.postgresql.primary.resourcesPreset }}
+{{- $res := .Values.postgresql.primary.resources | default dict }}
+{{- /* The Bitnami subchart ignores resourcesPreset whenever resources is set, so a preset on its own
+would be dropped silently. Only the chart's own default is compared: a user's own resources pass.
+Keep it equal to values.yaml; CI checks that this guard fires. */}}
+{{- $chartDefault := dict "requests" (dict "cpu" "250m" "memory" "512Mi") "limits" (dict "cpu" "1" "memory" "1Gi") }}
+{{- if and (ne $preset "nano") (eq (toJson $res) (toJson $chartDefault)) }}
+{{- fail (printf "chart 2.1.0: postgresql.primary.resourcesPreset=%s would be ignored, because the chart now sets postgresql.primary.resources. To keep the preset, also set `postgresql.primary.resources: null`. To use the chart's resources, remove the preset. See CHANGELOG.md [2.1.0] Upgrade." $preset) }}
+{{- end }}
+{{- /* Overriding only a request or only a limit merges with the default for the other. Kubernetes
+accepts a StatefulSet with request > limit but never creates its pod, so helm would report success
+with the database gone. */}}
+{{- range $name := list "cpu" "memory" }}
+{{- $req := get ($res.requests | default dict) $name | toString }}
+{{- $lim := get ($res.limits | default dict) $name | toString }}
+{{- $r := include "corveil.quantity" $req }}
+{{- $l := include "corveil.quantity" $lim }}
+{{- if and $r $l (gt (float64 $r) (float64 $l)) }}
+{{- fail (printf "postgresql.primary.resources: the %s request (%s) is higher than the limit (%s), so Kubernetes would not start the database. Values you don't set come from the chart's default: set both requests.%s and limits.%s." $name $req $lim $name $name) }}
+{{- end }}
+{{- end }}
 {{- end }}
 {{- /* Settings the app itself refuses at boot */}}
 {{- $dev := eq (toString .Values.corveil.environment) "development" }}

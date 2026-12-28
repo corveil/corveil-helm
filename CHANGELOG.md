@@ -5,6 +5,40 @@ All notable changes to the Corveil Helm chart will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.0] - 2026-12-28
+
+Gives the bundled PostgreSQL enough memory and CPU for an evaluation. Installs with an external
+database (`postgresql.enabled=false`) render the same as before.
+
+### Changed
+
+- **`postgresql.primary.resources` now has a default**: requests 250m CPU / 512Mi memory, limits
+  1 CPU / 1Gi. It was unset, so the Bitnami subchart applied its `nano` preset (requests 100m /
+  128Mi, limits 150m / 192Mi). PostgreSQL was OOM-killed when someone opened the dashboard, and
+  every kill took the whole app down until the database had recovered.
+
+### Added
+
+- Two template-time checks, so your own database sizing is never dropped silently:
+  - `postgresql.primary.resourcesPreset` without `postgresql.primary.resources: null` fails. The
+    Bitnami subchart ignores the preset while `resources` is set.
+  - A request in `postgresql.primary.resources` that is higher than its limit fails. This happens
+    when you set only one of the two and the other comes from the default. Kubernetes would not
+    start the database, although `helm upgrade` reports success.
+
+### Upgrade
+
+- `helm upgrade --reuse-values` keeps the **old** limits. Use `--reset-then-reuse-values` (Helm
+  3.14+) or `-f` with your values file to get the new ones. The database pod restarts once.
+- The database now requests 150m more CPU and 384Mi more memory from its node. A node with 2 CPUs
+  and 4 GB fits the whole evaluation install. On a 1-CPU node, set
+  `postgresql.primary.resources.requests.cpu=100m`, or the upgrade can hang with a pending api pod.
+- If you set `postgresql.primary.resources` yourself, your values still win, key by key: anything
+  you left out now comes from the new default. If your memory limit is below 512Mi or your CPU
+  limit is below 250m, set the matching request too. If you set only requests above 1 CPU or
+  1Gi, set the matching limit.
+- If you set `postgresql.primary.resourcesPreset`, also set `postgresql.primary.resources: null`.
+
 ## [2.0.0] - 2026-11-18
 
 Brings the chart up to **Corveil v0.5.20** (`appVersion` `0.3.4` → `0.5.20`). Corveil is no

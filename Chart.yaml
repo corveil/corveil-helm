@@ -4,7 +4,7 @@ description: Helm chart for Corveil (API, workers and scheduled system jobs). Bi
 type: application
 
 # Chart version — increment on each release
-version: 2.0.0
+version: 2.1.0
 
 # Application version deployed by this chart
 appVersion: "0.5.20"

@@ -193,6 +193,7 @@ reconciles `corveil_system`'s table grants on every start.
 | `postgresql.auth.database` | Database name | `citadel` |
 | `postgresql.auth.username` | Schema owner (the api migrates as it) | `citadel` |
 | `postgresql.auth.password` | Password for the owner, `corveil_app` and `corveil_system`. Use URL-safe characters. | `citadel` |
+| `postgresql.primary.resources` | CPU and memory of the database container | requests `250m` / `512Mi`, limits `1` / `1Gi` |
 | `postgresql.primary.persistence.size` | Volume size | `8Gi` |
 | `postgresql.primary.initdb.scriptsSecret` | Init script that creates pgvector and the two Corveil roles | `{{ .Release.Name }}-db-init` |
 
@@ -200,6 +201,19 @@ On an empty volume, the init script (`templates/db-init-secret.yaml`) gives the 
 database the role layout above. The chart then sets all three DSNs. The init script doesn't run
 on an existing volume, such as one created by chart 1.x. The bundled database is a single
 instance with no backups.
+
+**Sizing.** The default resources fit an evaluation. If `kubectl describe pod` shows the
+database `OOMKilled`, or pages are slow with a lot of data, raise `postgresql.primary.resources`:
+
+- Your values are merged with the defaults key by key, so set requests and limits together. The
+  chart fails with a message if a request ends up higher than its limit, because Kubernetes would
+  not start the database.
+- To use a Bitnami `resourcesPreset` instead, also set `postgresql.primary.resources: null`. The
+  Bitnami chart ignores the preset while `resources` is set, so this chart fails with a message
+  if you set only the preset.
+- Installs from chart 2.0.0 or earlier run on 150m CPU and 192Mi of memory, too little to open
+  the dashboard reliably. See [Upgrades](GETTING_STARTED.md#upgrades) for how to pick up the
+  new default.
 
 ### External database
 
@@ -420,4 +434,7 @@ that crash-loop or ignore a setting, when:
 - no database is configured, or both the bundled and external database are
 - `license.enabled=true` without `org`, `orgId`, and a key + public key or `existingSecret`
 - `knowledge.sensors.filesystem.enabled=true` without a `volume`
+- `postgresql.primary.resourcesPreset` is set while `postgresql.primary.resources` still has the
+  chart's default, which would make the preset do nothing
+- a CPU or memory request in `postgresql.primary.resources` is higher than its limit
 - a values key removed in chart 1.0.0 or 2.0.0 is still set (see CHANGELOG.md)

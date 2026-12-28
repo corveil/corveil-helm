@@ -21,7 +21,9 @@ external asset host.
 ## Prerequisites
 
 - A Kubernetes cluster (1.27+) and `kubectl` pointed at it. For a laptop,
-  [k3d](https://k3d.io) or [kind](https://kind.sigs.k8s.io) work.
+  [k3d](https://k3d.io) or [kind](https://kind.sigs.k8s.io) work. An evaluation install fits on
+  one node with 2 CPUs and 4 GB of memory. On 1 CPU it starts, but an upgrade can hang: it briefly
+  needs room for a second api pod.
 - [Helm](https://helm.sh) 3.10+.
 - The `corveil` CLI, from the [Corveil releases](https://github.com/corveil/corveil/releases)
   (`corveil --help` should list `health`, `whoami` and `env`).
@@ -151,6 +153,9 @@ The gateway needs a provider credential before it can serve a model. Use either 
     --reuse-values --set providers.anthropic.apiKey=sk-ant-...
   ```
 
+  `--reuse-values` also keeps the old chart's defaults if this moves you to a newer chart. See
+  [Upgrades](#upgrades).
+
 See which models your key can use:
 
 ```bash
@@ -200,7 +205,8 @@ helm upgrade corveil oci://ghcr.io/corveil/corveil-helm/corveil-chart -n corveil
   --set knowledge.ontology.sensorBridge=true
 ```
 
-The workers log `sensor poll handler enabled` when the change is live. Then add a sensor in the UI:
+As in step 5, `--reuse-values` keeps the old chart's defaults ([Upgrades](#upgrades)). The
+workers log `sensor poll handler enabled` when the change is live. Then add a sensor in the UI:
 
 1. Open **Corvus → Sensors** and choose **Add sensor**.
 2. Pick **GitHub**, give it a token that can read the repositories you choose, and select them.
@@ -246,6 +252,8 @@ helm upgrade corveil oci://ghcr.io/corveil/corveil-helm/corveil-chart -n corveil
   --set license.org="<organization name on the license>" \
   --set license.orgId="<org_id from corveil whoami>"
 ```
+
+As in step 5, `--reuse-values` keeps the old chart's defaults ([Upgrades](#upgrades)).
 
 The Secret is mounted at `/etc/corveil/license/` in the api and workers pods. A renewed
 license written to the same Secret is picked up within `license.revalidateInterval`
@@ -295,11 +303,6 @@ work.
 - Leave the workers at one replica.
 - Back up the database. All of Corveil's state is in PostgreSQL.
 
-**Upgrades.** `helm upgrade` with a new chart version rolls the api first: the new api pod
-migrates the schema on startup. The workers use the `Recreate` strategy and restart until the
-schema matches their build. No separate migration Job is needed. Pin `image.tag` only if you
-must run a version other than the chart's `appVersion`.
-
 A complete example is in [`examples/values-production.yaml`](../examples/values-production.yaml):
 
 ```bash
@@ -309,6 +312,33 @@ helm install corveil oci://ghcr.io/corveil/corveil-helm/corveil-chart -n corveil
 
 The chart checks the combination at template time. For example, it fails with a clear message
 if `environment=production` is missing `uiSessionSecret` or a system database DSN.
+
+## Upgrades
+
+`helm upgrade` with a new chart version rolls the api first: the new api pod migrates the schema
+on startup. The workers use the `Recreate` strategy and restart until the schema matches their
+build. No separate migration Job is needed. Pin `image.tag` only if you must run a version other
+than the chart's `appVersion`.
+
+How you pass your values decides whether you get the new chart's defaults:
+
+| Command | Your settings | New chart defaults |
+|---------|---------------|--------------------|
+| `helm upgrade … -f my-values.yaml` | from the file | applied |
+| `helm upgrade … --reset-then-reuse-values` (Helm 3.14+) | kept | applied |
+| `helm upgrade … --reuse-values` | kept | **not applied**: the old chart's defaults stay |
+
+This matters for chart 2.1.0, which gives the bundled PostgreSQL more memory and CPU. After
+`--reuse-values`, the database keeps the old 192Mi limit and is still OOM-killed under light use.
+To move an evaluation install to the new default:
+
+```bash
+helm upgrade corveil oci://ghcr.io/corveil/corveil-helm/corveil-chart -n corveil \
+  --reset-then-reuse-values
+```
+
+The database pod restarts once, so expect a short outage. On Helm older than 3.14, use `-f` with
+your values. Installs with an external database (`postgresql.enabled=false`) are not affected.
 
 ## Upgrading from chart 1.x
 
