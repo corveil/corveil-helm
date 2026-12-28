@@ -79,6 +79,9 @@ jobs:
           expect_fail --set corveil.devLoginEnabled=true
           expect_fail --set redis.enabled=true
           expect_fail --set corveil.okta.enabled=true
+          expect_fail --set postgresql.primary.resourcesPreset=large
+          expect_fail --set postgresql.primary.resources.limits.memory=384Mi
+          expect_fail --set postgresql.primary.resources.requests.cpu=2
 
   # The required status check on main is named `lint`; this job reports it once
   # every matrix leg and the guard checks have passed.
